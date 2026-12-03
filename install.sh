@@ -59,11 +59,17 @@ docker run --rm --entrypoint /bin/sh "$IMAGE" \
 mkdir -p config
 chmod 700 config
 
-if [ -s config/config.json ] && grep -q '"license"' config/config.json; then
+# usque 4.x writes private_key/access_token/id; there is no "license" key. A
+# wrong probe here makes every reinstall re-register, which then dies on an
+# unanswerable prompt (see below).
+if [ -s config/config.json ] && grep -q '"private_key"' config/config.json; then
     step "existing registration found, reusing config/config.json"
 else
     step "registering a new WARP account (one-time, network access required)"
-    docker run --rm -v "$HERE/config:/etc/usque" "$IMAGE" \
+    # -i: register asks "overwrite? (y/n)" when a config is already loaded and
+    # reads it with fmt.Scanln. Without a stdin that prompt returns EOF and the
+    # client exits non-zero, aborting this script mid-way.
+    docker run --rm -i -v "$HERE/config:/etc/usque" "$IMAGE" \
         -c /etc/usque/config.json register -n "$(hostname)" --accept-tos
     [ -s config/config.json ] || die "registration did not produce config/config.json"
 fi
